@@ -243,7 +243,7 @@ const MS=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','sep
 const fLarga=s=>{const d=pd(s);return DS[d.getDay()]+' '+d.getDate()+' de '+MS[d.getMonth()]};
 const addD=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
 const ss={get:k=>{try{return sessionStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?sessionStorage.removeItem(k):sessionStorage.setItem(k,v)}catch(e){}}};
-const ERR={ocupado:'Ese horario se acaba de ocupar, elegí otro.',horario:'Ese horario ya no está disponible.',datos:'Revisá nombre, apellido y celular.',limite:'Ya tenés 3 turnos pedidos con ese celular.',servicio:'Ese servicio ya no existe.',barberia:'La barbería no existe.',pin:'PIN incorrecto (o demasiados intentos, esperá 15 min).',clave:'Clave incorrecta (o demasiados intentos, esperá 15 min).',existe:'Ya existe una barbería con ese link.',slug:'El link solo puede tener letras, números y guiones.'};
+const ERR={sin_aviso:'Primero guardá la clave de CallMeBot y el WhatsApp del dueño.',ocupado:'Ese horario se acaba de ocupar, elegí otro.',horario:'Ese horario ya no está disponible.',datos:'Revisá nombre, apellido y celular.',limite:'Ya tenés 3 turnos pedidos con ese celular.',servicio:'Ese servicio ya no existe.',barberia:'La barbería no existe.',pin:'PIN incorrecto (o demasiados intentos, esperá 15 min).',clave:'Clave incorrecta (o demasiados intentos, esperá 15 min).',existe:'Ya existe una barbería con ese link.',slug:'El link solo puede tener letras, números y guiones.'};
 
 const slug=(new URLSearchParams(location.search).get('b')||'demo').toLowerCase().replace(/[^a-z0-9-]/g,'');
 const PINK='barb-pin-'+slug,ADMK='barb-master';
@@ -334,7 +334,7 @@ function renderBk(){
     const cal='https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent('Turno '+cfg.nombre+': '+t.servicio)+'&dates='+g0+'/'+g1+'&ctz=America/Argentina/Buenos_Aires&details='+encodeURIComponent('Con '+t.barbero+(cfg.direccion?' · '+cfg.direccion:''));
     h=`<div class="done"><div class="ok">✓</div><h3>¡Listo, ${esc(t.nombre)}!</h3><p class="small">Tu turno ya le llegó a ${esc(cfg.nombre)}.</p>
     <div class="res"><b>${esc(t.servicio)} · ${money(t.precio)}</b><span>📅 ${esc(fLarga(t.fecha))} · ${esc(hora)} hs</span><span>✂ ${esc(t.barbero)}</span><span>📱 ${esc(t.cel)}</span></div>
-    ${cfg.whatsapp?`<a class="btn wa" href="https://wa.me/${esc(cfg.whatsapp)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Avisar a la barbería por WhatsApp</a>`:''}
+    ${cfg.aviso_auto?`<div class="res" style="text-align:center;border-color:#1f9d55">📲 Ya le avisamos a ${esc(cfg.nombre)} por WhatsApp. Te van a confirmar por ese medio.</div>`:(cfg.whatsapp?`<a class="btn wa" href="https://wa.me/${esc(cfg.whatsapp)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Avisar a la barbería por WhatsApp</a>`:'')}
     <a class="btn sec" href="${esc(cal)}" target="_blank" rel="noopener">Agendar en mi calendario</a>
     <button class="btn sec" id="bFin">Volver al inicio</button></div>`;
   }
@@ -362,7 +362,7 @@ $('#bNext').addEventListener('click',async()=>{
   if(bk.step===3){
     enviando=true;renderBk();
     try{
-      const r=await rpc('barb_reservar',{p_slug:slug,p_fecha:bk.fecha,p_ini:toMin(bk.hora),p_servicio:bk.svc,p_barbero:bk.barb,p_nombre:bk.nombre,p_apellido:bk.apellido,p_cel:bk.cel,p_email:bk.email,p_obs:bk.obs});
+      const r=await rpc('barb_reservar',{p_slug:slug,p_fecha:bk.fecha,p_ini:toMin(bk.hora),p_servicio:bk.svc,p_barbero:bk.barb,p_nombre:bk.nombre,p_apellido:bk.apellido,p_cel:bk.cel.replace(/\D/g,'').replace(/^(549|54|0)/,''),p_email:bk.email,p_obs:bk.obs});
       enviando=false;
       if(r.error){toast(ERR[r.error]||'No se pudo reservar');if(r.error==='ocupado'||r.error==='horario'){await cargarOcupados().catch(()=>{});bk.step=2;bk.hora=null}renderBk();return}
       bk.turno=r.turno;bk.step=4;renderBk();cargarOcupados().catch(()=>{});
@@ -449,6 +449,12 @@ function renderPanel(){
     <label>Días cerrados</label><div class="slots" id="aDias">${DS.map((d,i)=>`<button class="slot ${cfg.cerrados.includes(i)?'on':''}" data-dia="${i}">${d}</button>`).join('')}</div>
     <label>Servicios · nombre, precio y minutos</label><div id="aSvc" style="display:grid;gap:8px">${cfg.servicios.map(svcRow).join('')}</div>
     <button class="btn sec" data-act="addsvc">+ Agregar servicio</button>
+    <div style="background:#16241b;border:1px solid #1f9d55;border-radius:12px;padding:14px;display:grid;gap:10px">
+      <b>Aviso automático por WhatsApp ${cfg.aviso_auto?'<span class="chip" style="background:#1f9d55;color:#fff">Activo</span>':'<span class="chip">Sin activar</span>'}</b>
+      <span class="small" style="font-weight:400">Cada turno nuevo le llega solo al WhatsApp del dueño. Se activa una vez desde ese celular: 1) agendá el número de CallMeBot que figura en <a href="https://www.callmebot.com/blog/free-api-whatsapp-messages/" target="_blank" rel="noopener" style="color:var(--ink)">callmebot.com</a> (hoy +34 644 66 32 62), 2) mandale «I allow callmebot to send me messages», 3) pegá acá la clave (apikey) que te responde.</span>
+      <input class="in" id="aCmb" inputmode="numeric" autocomplete="off" placeholder="${cfg.aviso_auto?'Clave guardada · escribí una nueva para cambiarla':'Clave de CallMeBot'}" maxlength="30">
+      <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn wa" data-act="guardaraviso">Guardar clave</button>${cfg.aviso_auto?'<button class="btn sec" data-act="probaraviso">Mandar aviso de prueba</button><button class="btn sec" data-act="quitaraviso">Desactivar</button>':''}</div>
+    </div>
     <label>Nuevo PIN del panel (dejar vacío para no cambiar)<input class="in" id="aPin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="20"></label>
     <button class="btn" data-act="guardar">Guardar cambios</button>
     <hr style="border:0;border-top:1px solid var(--line);width:100%">
@@ -479,6 +485,9 @@ $('#panelRoot').addEventListener('click',async e=>{
     let r={ok:true};
     if(['confirmado','completado','cancelado'].includes(a)){r=await rpc('barb_estado',{p_slug:slug,p_pin:pin,p_id:b.dataset.id,p_estado:a});if(r.ok)toast({confirmado:'Turno confirmado',completado:'Marcado como atendido',cancelado:'Turno cancelado, el horario quedó libre'}[a])}
     if(a==='vistos')r=await rpc('barb_vistos',{p_slug:slug,p_pin:pin});
+    if(a==='guardaraviso'||a==='quitaraviso'){const k=a==='quitaraviso'?'':$('#aCmb').value.replace(/\D/g,'');if(a==='guardaraviso'&&!k){toast('Pegá la clave que te mandó CallMeBot');b.disabled=false;return}
+      r=await rpc('barb_guardar',{p_slug:slug,p_pin:pin,p_cfg:{callmebot:k}});if(r.ok){const ni=await rpc('barb_info',{p_slug:slug});if(ni)cfg=ni;toast(k?'Aviso automático activado':'Aviso automático desactivado')}}
+    if(a==='probaraviso'){r=await rpc('barb_probar_aviso',{p_slug:slug,p_pin:pin});if(r.ok)toast('Aviso de prueba enviado, revisá el WhatsApp del dueño')}
     if(a==='guardar'){
       const sv=[...document.querySelectorAll('#aSvc .srow')].map(row=>{const i=row.querySelectorAll('input');return{id:row.dataset.sid,n:i[0].value.trim(),p:+i[1].value.replace(/\D/g,'')||0,d:Math.max(15,+i[2].value.replace(/\D/g,'')||30),t:row.dataset.t||''}}).filter(s=>s.n);
       const nc={nombre:$('#aNom').value,lema:$('#aLema').value,color:$('#aColor').value,direccion:$('#aDir').value,whatsapp:$('#aWa').value,
